@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2D PvP Шутер: Зона</title>
+    <style>
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #121212; display: flex; justify-content: center; align-items: center; font-family: sans-serif; color: white; user-select: none; -webkit-user-select: none; overflow: hidden; touch-action: none; }
+        #game-container { position: relative; width: 100vw; height: 100vh; max-width: 960px; max-height: 640px; }
+        canvas { width: 100%; height: 100%; background: #1e2229; border: 2px solid #444; cursor: crosshair; display: block; box-sizing: border-box; }
+        
+        /* Модальные экраны меню */
+        #login-screen, #lobby-screen, #shop-screen, #settings-screen, #bot-diff-screen { position: absolute; inset: 0; background: radial-gradient(circle at center, rgba(28, 34, 28, 0.97), rgba(10, 12, 10, 0.99)); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 20; padding: 14px; }
+        #lobby-screen, #shop-screen, #settings-screen, #bot-diff-screen { display: none; z-index: 25; }
+        h1, h2 { margin: 0 0 10px 0; color: #76ff03; letter-spacing: 2px; font-size: 22px; text-shadow: 0 0 12px rgba(118, 255, 3, 0.4); }
+        
+        .top-bar-menu { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; justify-content: center; }
+        #nickname { padding: 8px 12px; font-size: 14px; border-radius: 6px; border: 2px solid #76ff03; background: #1a1e1a; color: white; outline: none; text-align: center; width: 185px; }
+        .coins-box { padding: 8px 12px; font-size: 14px; font-weight: bold; border-radius: 6px; border: 2px solid #ffd600; background: #262210; color: #ffd600; }
+        .btn-top { padding: 8px 12px; font-size: 13px; font-weight: bold; border-radius: 6px; border: 1px solid #777; background: #263238; color: #fff; cursor: pointer; }
+
+        .menu-grid { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; max-width: 700px; width: 100%; }
+        .menu-col { background: rgba(255, 255, 255, 0.04); border: 1px solid #3a423a; border-radius: 10px; padding: 12px; flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 7px; }
+        .menu-col h3 { margin: 0 0 4px 0; font-size: 13px; color: #bbb; text-align: center; letter-spacing: 1px; border-bottom: 1px solid #333; padding-bottom: 5px; }
+        
+        .mode-btn { padding: 9px 11px; font-size: 13px; font-weight: bold; border-radius: 6px; border: 1px solid #555; background: #263238; color: white; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+        .mode-btn.active-mode { background: #2e4a23; border-color: #76ff03; color: #fff; }
+        .mode-btn.night-mode { background: #1a233a; border-color: #00e5ff; color: #fff; }
+        .mode-btn.locked { background: #1c1e20; border-color: #333; color: #666; cursor: not-allowed; }
+        .badge-soon { font-size: 10px; background: #333; color: #ffab00; padding: 2px 6px; border-radius: 4px; border: 1px solid #555; }
+        .badge-play { font-size: 11px; background: #76ff03; color: #111; padding: 2px 7px; border-radius: 4px; }
+
+        .slot-item { padding: 8px 10px; border-radius: 5px; background: rgba(0,0,0,0.45); border: 1px solid #444; font-size: 13px; text-align: center; }
+        .slot-empty { color: #777; font-style: italic; border-style: dashed; }
+        .lobby-actions { display: flex; gap: 12px; margin-top: 14px; }
+        .btn-bots { padding: 10px 18px; font-size: 14px; font-weight: bold; border-radius: 6px; border: none; background: #76ff03; color: #111; cursor: pointer; }
+        .btn-cancel { padding: 10px 16px; font-size: 14px; font-weight: bold; border-radius: 6px; border: 1px solid #666; background: #263238; color: #ddd; cursor: pointer; }
+
+        /* Боевой интерфейс */
+        #menu-exit-btn { position: absolute; top: 10px; left: 10px; padding: 6px 10px; font-size: 11px; font-weight: bold; background: rgba(0,0,0,0.65); color: #ddd; border: 1px solid #555; border-radius: 5px; cursor: pointer; z-index: 12; display: none; }
+        #btn-turret { position: absolute; bottom: 52px; right: 16px; padding: 10px 14px; font-size: 13px; font-weight: bold; background: rgba(0, 150, 136, 0.85); color: #fff; border: 2px solid #00e676; border-radius: 8px; cursor: pointer; z-index: 14; display: none; }
+        #upgrade-panel { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); display: none; gap: 8px; z-index: 15; }
+        .card { background: rgba(25, 25, 35, 0.94); border: 2px solid #76ff03; border-radius: 8px; padding: 7px 9px; width: 140px; cursor: pointer; text-align: center; }
+        .card-key { font-size: 11px; color: #76ff03; font-weight: bold; margin-bottom: 2px; }
+        .card-title { font-size: 12px; font-weight: bold; margin-bottom: 2px; color: #fff; }
+        .card-desc { font-size: 10px; color: #bbb; }
+        #leaderboard { position: absolute; top: 10px; right: 10px; width: 185px; background: rgba(0, 0, 0, 0.6); border: 1px solid #444; border-radius: 6px; padding: 7px 9px; font-size: 11px; z-index: 12; cursor: pointer; }
+        #leaderboard h4 { margin: 0 0 5px 0; text-align: center; color: #ffeb3b; font-size: 12px; }
+        .lb-row { display: flex; justify-content: space-between; margin-bottom: 2px; }
+        .lb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 110px; }
+    </style>
+</head>
+
+
+<body>
+    <div id="game-container">
+        <!-- Главное меню -->
+        <div id="login-screen">
+            <h1>2D PvP АРЕНА: ЗОНА</h1>
+            
+            <div class="top-bar-menu">
+                <input type="text" id="nickname" placeholder="Позывной сталкера..." maxlength="14">
+                <div class="coins-box">💰 <span id="coins-display">0</span></div>
+                <button type="button" id="btn-open-shop" class="btn-top" style="border-color:#ffab00; color:#ffeb3b;">🛒 МАГАЗИН</button>
+                <button type="button" id="btn-open-settings" class="btn-top">⚙️ НАСТРОЙКИ</button>
+            </div>
+            
+            <div class="menu-grid">
+                <div class="menu-col">
+                    <h3>КАМПАНИЯ</h3>
+                    <button type="button" class="mode-btn locked" disabled>
+                        <span>🔒 Новая игра</span>
+                        <span class="badge-soon">COMING SOON</span>
+                    </button>
+                    <button type="button" class="mode-btn locked" disabled>
+                        <span>🔒 Кооператив (2 игрока)</span>
+                        <span class="badge-soon">COMING SOON</span>
+                    </button>
+                    <button type="button" class="mode-btn locked" disabled>
+                        <span>🔒 Продолжить</span>
+                        <span class="badge-soon">COMING SOON</span>
+                    </button>
+                </div>
+
+                <div class="menu-col">
+                    <h3>ОНЛАЙН И БОТЫ</h3>
+                    <button type="button" id="btn-mode-ffa-online" class="mode-btn active-mode">
+                        <span>☢️ Блиц 20 убийств (Онлайн)</span>
+                        <span class="badge-play">В БОЙ</span>
+                    </button>
+                    <button type="button" id="btn-mode-ffa-bots" class="mode-btn active-mode">
+                        <span>🤖 Блиц 20 убийств (Боты)</span>
+                        <span class="badge-play">ВЫБОР</span>
+                    </button>
+                    <button type="button" id="btn-mode-night" class="mode-btn night-mode">
+                        <span>🔦 Ночная Зона (Темнота)</span>
+                        <span class="badge-play" style="background:#00e5ff;">В БОЙ</span>
+                    </button>
+                    <button type="button" id="btn-mode-tdm" class="mode-btn active-mode">
+                        <span>⚔️ Команда 3 на 3</span>
+                        <span class="badge-play">ПОИСК</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Выбор сложности ботов (4 уровня) -->
+        <div id="bot-diff-screen">
+            <h2>СЛОЖНОСТЬ БОТОВ</h2>
+            <div style="color:#bbb; font-size:13px; margin-bottom:12px;">Блиц-матч до 20 убийств (Награды: 200 / 100 / 50 монет)</div>
+            <div id="diff-list" class="menu-col" style="max-width:340px;"></div>
+            <button type="button" id="btn-close-diff" class="btn-cancel" style="margin-top:14px;">← Назад</button>
+        </div>
+
+        <!-- Настройки -->
+        <div id="settings-screen">
+            <h2>⚙️ НАСТРОЙКИ УПРАВЛЕНИЯ</h2>
+            <div class="menu-col" style="max-width:420px;">
+                <h3>СНАЙПЕРСКАЯ ВИНТОВКА (СВД)</h3>
+                <button type="button" id="btn-toggle-sniper" class="mode-btn active-mode">
+                    <span id="sniper-mode-label">Режим: По отпусканию прицела</span>
+                    <span class="badge-play">СМЕНИТЬ</span>
+                </button>
+            </div>
+            <button type="button" id="btn-close-settings" class="btn-cancel" style="margin-top:16px;">← Сохранить и назад</button>
+        </div>
+
+        <!-- Магазин -->
+        <div id="shop-screen">
+            <h2>🛒 ЧЁРНЫЙ РЫНОК ЗОНЫ</h2>
+            <div style="color:#ffd600; font-weight:bold; margin-bottom:14px;">Ваш баланс: 💰 <span id="shop-coins">0</span> монет</div>
+            <div id="shop-list" class="menu-grid" style="max-width:650px;"></div>
+            <button type="button" id="btn-close-shop" class="btn-cancel" style="margin-top:16px;">← Назад в меню</button>
+        </div>
+
+        <!-- Лобби 3 на 3 -->
+        <div id="lobby-screen">
+            <h2>ПОДБОР БОЙЦОВ (3 НА 3)</h2>
+            <div id="lobby-status" style="color:#bbb; font-size:14px; margin-bottom:14px;">Поиск игроков: 1 / 6</div>
+            <div class="menu-grid">
+                <div class="menu-col">
+                    <h3 style="color:#76ff03;">СТАЛКЕРЫ</h3>
+                    <div id="team-a-slots" style="display:flex; flex-direction:column; gap:6px;"></div>
+                </div>
+                <div class="menu-col">
+                    <h3 style="color:#e040fb;">МОНОЛИТ</h3>
+                    <div id="team-b-slots" style="display:flex; flex-direction:column; gap:6px;"></div>
+                </div>
+            </div>
+            <div class="lobby-actions">
+                <button type="button" id="btn-fill-bots" class="btn-bots">🤖 Заменить на ботов и в бой</button>
+                <button type="button" id="btn-cancel-lobby" class="btn-cancel">Отмена</button>
+            </div>
+        </div>
+
+        <!-- Боевой интерфейс -->
+        <button type="button" id="menu-exit-btn">← В МЕНЮ</button>
+        <button type="button" id="btn-turret">🛠️ Турель [E]</button>
+        <div id="upgrade-panel"></div>
+
+        <div id="leaderboard">
+            <h4>ТОП-5 ЛИДЕРОВ</h4>
+            <div id="lb-list"></div>
+        </div>
+
+        <canvas id="game" width="960" height="640"></canvas>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="sound.js"></script>
+    <script src="lighting.js"></script>
+    <script src="visuals.js"></script>
+    <script src="renderer.js"></script>
+    <script src="client.js"></script>
+</body>
+</html>
